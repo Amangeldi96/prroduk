@@ -88,14 +88,15 @@ export default function App() {
   const [uploading, setUploading] = useState(false);
   const [receiptError, setReceiptError] = useState('');
 
+  // Direct camera scanner modal (opens immediately on Скан)
   const [liveScannerOpen, setLiveScannerOpen] = useState(false);
   const [scannerError, setScannerError] = useState('');
   const videoRef = useRef(null);
   const streamRef = useRef(null);
+  const galleryInputRef = useRef(null);
 
   const [viewingReceipt, setViewingReceipt] = useState(null);
   const [imgbbKeyInput, setImgbbKeyInput] = useState(() => getImgbbApiKey());
-  const fileInputRef = useRef(null);
 
   const showToast = (msg) => {
     setToastMsg(msg);
@@ -199,6 +200,48 @@ export default function App() {
     };
   }, []);
 
+  const applyQrResult = (rawQr) => {
+    const info = parseQrReceiptInfo(rawQr);
+    setQrData(info.raw);
+    setQrInfo(info);
+    if (info.suggestedStore && !storeName.trim()) {
+      setStoreName(info.suggestedStore);
+    }
+    if (info.suggestedTotal !== null) {
+      setUseManualTotal(true);
+      setManualTotal(String(info.suggestedTotal));
+    }
+  };
+
+  const prepareReceiptDraft = (folderItems = []) => {
+    const initialRows = folderItems.map((it, idx) => ({
+      id: `${it.id || idx}-${Math.random().toString(36).slice(2, 6)}`,
+      label: it.label,
+      price: '',
+    }));
+    setLineRows(initialRows.length ? initialRows : [{ id: 'row-1', label: '', price: '' }]);
+    setStoreName('');
+    setQrData('');
+    setQrInfo({ url: '', raw: '', suggestedTotal: null, suggestedStore: '' });
+    setUseManualTotal(false);
+    setManualTotal('');
+    setReceiptFile(null);
+    setReceiptPreview('');
+    setReceiptError('');
+  };
+
+  // Direct camera open on Скан button
+  const openDirectScanner = () => {
+    prepareReceiptDraft(activeFolder ? getFolderItems(activeFolder) : []);
+    setScannerError('');
+    setLiveScannerOpen(true);
+  };
+
+  const openReceiptModal = (folderItems = []) => {
+    prepareReceiptDraft(folderItems);
+    setReceiptModalOpen(true);
+  };
+
   useEffect(() => {
     if (!liveScannerOpen) return;
 
@@ -245,6 +288,7 @@ export default function App() {
                 applyQrResult(found);
                 stopStream();
                 setLiveScannerOpen(false);
+                setReceiptModalOpen(true);
                 showToast('QR-код табылды ✓');
                 return;
               }
@@ -255,7 +299,7 @@ export default function App() {
         rafId = requestAnimationFrame(tick);
       } catch (err) {
         console.error(err);
-        setScannerError('Камерага уруксат берилген жок же жеткиликсиз. Сүрөт аркылуу жүктө.');
+        setScannerError('Камера ачылбады. Төмөнкү «Выбрать из галереи» баскычын бас.');
       }
     };
 
@@ -267,17 +311,25 @@ export default function App() {
     };
   }, [liveScannerOpen]);
 
-  const applyQrResult = (rawQr) => {
-    const info = parseQrReceiptInfo(rawQr);
-    setQrData(info.raw);
-    setQrInfo(info);
-    if (info.suggestedStore && !storeName.trim()) {
-      setStoreName(info.suggestedStore);
+  const handleGalleryFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setLiveScannerOpen(false);
+    setReceiptError('');
+    setReceiptFile(file);
+    setReceiptPreview(URL.createObjectURL(file));
+    setReceiptModalOpen(true);
+
+    const foundQr = await scanQrFromFile(file);
+    if (foundQr) {
+      applyQrResult(foundQr);
+      showToast('Галереядан QR табылды ✓');
+    } else {
+      setQrData('');
+      setQrInfo({ url: '', raw: '', suggestedTotal: null, suggestedStore: '' });
+      showToast('Сүрөт жүктөлдү (QR табылган жок)');
     }
-    if (info.suggestedTotal !== null) {
-      setUseManualTotal(true);
-      setManualTotal(String(info.suggestedTotal));
-    }
+    e.target.value = '';
   };
 
   const getFolderItems = (folder) => items.filter((i) => i.folderId === folder.id);
@@ -357,41 +409,6 @@ export default function App() {
       await deleteDoc(doc(db, ITEMS_COL, id));
     } catch (err) {
       console.error(err);
-    }
-  };
-
-  const openReceiptModal = (folderItems = []) => {
-    const initialRows = folderItems.map((it, idx) => ({
-      id: `${it.id || idx}-${Math.random().toString(36).slice(2, 6)}`,
-      label: it.label,
-      price: '',
-    }));
-    setLineRows(initialRows.length ? initialRows : [{ id: 'row-1', label: '', price: '' }]);
-    setStoreName('');
-    setQrData('');
-    setQrInfo({ url: '', raw: '', suggestedTotal: null, suggestedStore: '' });
-    setUseManualTotal(false);
-    setManualTotal('');
-    setReceiptFile(null);
-    setReceiptPreview('');
-    setReceiptError('');
-    setReceiptModalOpen(true);
-  };
-
-  const handleReceiptFileChange = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setReceiptError('');
-    setReceiptFile(file);
-    setReceiptPreview(URL.createObjectURL(file));
-
-    const foundQr = await scanQrFromFile(file);
-    if (foundQr) {
-      applyQrResult(foundQr);
-      showToast('Сүрөттөн QR табылды ✓');
-    } else {
-      setQrData('');
-      setQrInfo({ url: '', raw: '', suggestedTotal: null, suggestedStore: '' });
     }
   };
 
@@ -548,12 +565,21 @@ export default function App() {
 
   return (
     <div className="app-layout">
-      {/* Desktop Sidebar Navigation */}
+      {/* Hidden Gallery Input (no capture attribute so gallery opens cleanly) */}
+      <input
+        ref={galleryInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden-file"
+        onChange={handleGalleryFileChange}
+      />
+
+      {/* Desktop Sidebar */}
       <aside className="desktop-sidebar">
         <div className="brand-box">
           <div className="brand-mark">🛒</div>
           <div>
-            <strong>Соода v4.1</strong>
+            <strong>Соода v4.2</strong>
             <span>QR Чек & Эсеп</span>
           </div>
         </div>
@@ -575,37 +601,34 @@ export default function App() {
             className={`side-item ${activeTab === 'stats' ? 'active' : ''}`}
             onClick={() => switchNav('stats')}
           >
-            <span>📊</span> Эсеп-кысап
+            <span>📊</span> Эсеп
           </button>
           <button
             className={`side-item ${activeTab === 'settings' ? 'active' : ''}`}
             onClick={() => switchNav('settings')}
           >
-            <span>⚙️</span> Жөндөөлөр
+            <span>⚙️</span> Ачкыч
           </button>
         </nav>
 
         <div className="side-summary">
           <span>Жалпы чыгым</span>
           <strong>{formatMoney(totalReceiptsSum)}</strong>
-          <small>{totalDone} / {totalItems} товар алынды</small>
+          <small>{totalDone} / {totalItems} товар</small>
         </div>
 
-        <button
-          className="side-cta"
-          onClick={() => (activeFolder ? setItemModalOpen(true) : setFolderModalOpen(true))}
-        >
-          + {activeFolder ? 'Жаңы товар' : 'Жаңы папка'}
+        <button className="side-cta" onClick={openDirectScanner}>
+          📷 Скан
         </button>
         <button
           className="side-cta secondary"
-          onClick={() => openReceiptModal(activeFolder ? activeFolderItems : [])}
+          onClick={() => (activeFolder ? setItemModalOpen(true) : setFolderModalOpen(true))}
         >
-          📷 QR Скан / Чек
+          + {activeFolder ? 'Товар' : 'Папка'}
         </button>
       </aside>
 
-      {/* Main Content Shell */}
+      {/* Main App Shell */}
       <div className="app-shell">
         <header className="top-bar">
           {activeFolder ? (
@@ -621,8 +644,8 @@ export default function App() {
                   <span className="back-arrow">‹</span> Папкалар
                 </button>
                 <div className="header-actions">
-                  <button className="mini-action" onClick={() => openReceiptModal(activeFolderItems)}>
-                    🧾 Чек
+                  <button className="mini-action" onClick={openDirectScanner}>
+                    📷 Скан
                   </button>
                   <div className="pill-counter">
                     {folderDone} / {folderTotal}
@@ -663,16 +686,16 @@ export default function App() {
               <div className="bar-row">
                 <div>
                   <h1 className="main-title">
-                    {activeTab === 'folders' && 'Соода тизмеси'}
-                    {activeTab === 'receipts' && 'Чектер архиви'}
-                    {activeTab === 'stats' && 'Эсеп-кысап'}
-                    {activeTab === 'settings' && 'Жөндөөлөр'}
+                    {activeTab === 'folders' && 'Соода'}
+                    {activeTab === 'receipts' && 'Чектер'}
+                    {activeTab === 'stats' && 'Эсеп'}
+                    {activeTab === 'settings' && 'Ачкыч'}
                   </h1>
                   <p className="main-subtitle">
-                    {activeTab === 'folders' && 'Папкалар & QR Чектер'}
-                    {activeTab === 'receipts' && `${receipts.length} сакталган чек`}
-                    {activeTab === 'stats' && `Жалпы: ${formatMoney(totalReceiptsSum)}`}
-                    {activeTab === 'settings' && 'ImgBB булут сактагычы'}
+                    {activeTab === 'folders' && `${totalDone} / ${totalItems} товар`}
+                    {activeTab === 'receipts' && `${receipts.length} чек`}
+                    {activeTab === 'stats' && formatMoney(totalReceiptsSum)}
+                    {activeTab === 'settings' && 'ImgBB'}
                   </p>
                 </div>
                 <div className="pill-counter">
@@ -683,10 +706,8 @@ export default function App() {
               {activeTab === 'folders' && (
                 <div className="summary-card">
                   <div className="summary-info">
-                    <span>Жалпы алынды</span>
-                    <strong>
-                      {totalDone} / {totalItems} товар
-                    </strong>
+                    <span>Жалпы</span>
+                    <strong>{totalPercent}%</strong>
                   </div>
                   <div className="progress-track dark">
                     <div className="progress-fill light" style={{ width: `${totalPercent}%` }} />
@@ -711,11 +732,11 @@ export default function App() {
               {allDoneInFolder && (
                 <div className="finish-banner">
                   <div>
-                    <strong>Алып бүттүңүз! Чекти тиркеңиз 🎉</strong>
-                    <p>QR скан кыл же сүрөт сал — баарын чогултуп жаңы чек чыгаралы.</p>
+                    <strong>Бүттү! 🎉</strong>
+                    <p>QR скан кылып чек тирке.</p>
                   </div>
-                  <button className="banner-btn" onClick={() => openReceiptModal(activeFolderItems)}>
-                    Чек тиркөө
+                  <button className="banner-btn" onClick={openDirectScanner}>
+                    📷 Скан
                   </button>
                 </div>
               )}
@@ -723,7 +744,7 @@ export default function App() {
               {filteredItems.length === 0 ? (
                 <div className="state-box">
                   <div className="empty-emoji">🛍️</div>
-                  <p>Бул бөлүмдө товар жок. Төмөндөгү «+ Товар» баскычын бас.</p>
+                  <p>Товар жок.</p>
                 </div>
               ) : (
                 <div className="items-list">
@@ -752,7 +773,7 @@ export default function App() {
 
               {activeFolderReceipts.length > 0 && (
                 <section className="receipts-section">
-                  <h2 className="section-heading">Ушул папканын чектери</h2>
+                  <h2 className="section-heading">Чектер</h2>
                   <div className="receipts-list">
                     {activeFolderReceipts.map((rec) => (
                       <div
@@ -768,7 +789,7 @@ export default function App() {
                         <div className="receipt-card-info">
                           <strong>{rec.storeName || 'Дүкөн'}</strong>
                           <span>{formatMoney(rec.total)}</span>
-                          {rec.qrData && <small className="qr-tag">QR бар</small>}
+                          {rec.qrData && <small className="qr-tag">QR</small>}
                         </div>
                         <span className="chev">›</span>
                       </div>
@@ -781,7 +802,7 @@ export default function App() {
             folders.length === 0 ? (
               <div className="state-box">
                 <div className="empty-emoji">📁</div>
-                <p>Папка жок. Төмөндөгү «+ Папка» баскычын бас.</p>
+                <p>Папка жок.</p>
               </div>
             ) : (
               <div className="folders-grid">
@@ -803,7 +824,7 @@ export default function App() {
                         <div className="folder-icon">{folder.icon || '📁'}</div>
                         <button
                           className="icon-del-btn"
-                          title="Папканы өчүрүү"
+                          title="Өчүрүү"
                           onClick={(e) => handleDeleteFolder(e, folder)}
                         >
                           ✕
@@ -813,9 +834,7 @@ export default function App() {
                       <h3 className="folder-name">{folder.name}</h3>
 
                       <div className="folder-meta">
-                        <span>
-                          {fDone} / {fTotal} товар
-                        </span>
+                        <span>{fDone}/{fTotal}</span>
                         <span className="folder-pct">{fPct}%</span>
                       </div>
 
@@ -824,7 +843,7 @@ export default function App() {
                       </div>
 
                       {fReceipts.length > 0 && (
-                        <div className="receipt-pill">🧾 {fReceipts.length} чек</div>
+                        <div className="receipt-pill">🧾 {fReceipts.length}</div>
                       )}
                     </div>
                   );
@@ -835,7 +854,7 @@ export default function App() {
             receipts.length === 0 ? (
               <div className="state-box">
                 <div className="empty-emoji">🧾</div>
-                <p>Азырынча чек сактала элек.</p>
+                <p>Чек жок.</p>
               </div>
             ) : (
               <div className="receipts-list">
@@ -863,7 +882,7 @@ export default function App() {
           ) : activeTab === 'stats' ? (
             <div className="stats-list">
               <div className="stat-hero">
-                <span>Бардык чектердин суммасы</span>
+                <span>Жалпы</span>
                 <strong>{formatMoney(totalReceiptsSum)}</strong>
               </div>
               {folderStats.map((st) => (
@@ -872,9 +891,7 @@ export default function App() {
                     <span className="stat-icon">{st.icon}</span>
                     <div>
                       <strong>{st.name}</strong>
-                      <small>
-                        {st.done}/{st.total} товар • {st.receiptsCount} чек
-                      </small>
+                      <small>{st.done}/{st.total} • {st.receiptsCount} чек</small>
                     </div>
                   </div>
                   <strong className="stat-sum">{formatMoney(st.sum)}</strong>
@@ -897,28 +914,27 @@ export default function App() {
           )}
         </main>
 
-        {/* Mobile Bottom Navigation Bar */}
+        {/* Clean iOS/Android-style Bottom Navigation */}
         <nav className="mobile-bottom-nav">
           <button
             className={`nav-tab ${activeTab === 'folders' ? 'active' : ''}`}
             onClick={() => switchNav('folders')}
           >
             <span className="nav-ico">📁</span>
-            <span>Папкалар</span>
+            <span>Папка</span>
           </button>
           <button
             className={`nav-tab ${activeTab === 'receipts' ? 'active' : ''}`}
             onClick={() => switchNav('receipts')}
           >
             <span className="nav-ico">🧾</span>
-            <span>Чектер</span>
+            <span>Чек</span>
           </button>
           <button
-            className="nav-tab nav-plus-btn"
-            onClick={() => (activeFolder ? setItemModalOpen(true) : setFolderModalOpen(true))}
+            className="nav-tab scan-tab"
+            onClick={openDirectScanner}
           >
-            <span className="nav-plus-circle">+</span>
-            <span>{activeFolder ? 'Товар' : 'Папка'}</span>
+            <span className="scan-pill">📷 Скан</span>
           </button>
           <button
             className={`nav-tab ${activeTab === 'stats' ? 'active' : ''}`}
@@ -928,14 +944,58 @@ export default function App() {
             <span>Эсеп</span>
           </button>
           <button
-            className={`nav-tab ${activeTab === 'settings' ? 'active' : ''}`}
-            onClick={() => switchNav('settings')}
+            className="nav-tab"
+            onClick={() => (activeFolder ? setItemModalOpen(true) : setFolderModalOpen(true))}
           >
-            <span className="nav-ico">⚙️</span>
-            <span>Ачкыч</span>
+            <span className="nav-ico">＋</span>
+            <span>{activeFolder ? 'Товар' : 'Кош'}</span>
           </button>
         </nav>
       </div>
+
+      {/* Direct Camera Scanner + Bottom "Выбрать из галереи" */}
+      {liveScannerOpen && (
+        <div className="scanner-fullscreen">
+          <div className="scanner-top">
+            <button className="scanner-close" onClick={() => setLiveScannerOpen(false)}>
+              ✕ Жабуу
+            </button>
+            <span className="scanner-title">QR Скан</span>
+            <button
+              className="scanner-manual"
+              onClick={() => {
+                setLiveScannerOpen(false);
+                openReceiptModal(activeFolder ? activeFolderItems : []);
+              }}
+            >
+              Чек
+            </button>
+          </div>
+
+          <div className="scanner-viewport">
+            {scannerError ? (
+              <div className="scanner-error-box">
+                <p>{scannerError}</p>
+              </div>
+            ) : (
+              <>
+                <video ref={videoRef} playsInline muted className="scanner-video" />
+                <div className="scanner-reticle" />
+              </>
+            )}
+          </div>
+
+          <div className="scanner-bottom">
+            <button
+              type="button"
+              className="gallery-bottom-btn"
+              onClick={() => galleryInputRef.current?.click()}
+            >
+              🖼️ Выбрать из галереи
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* New folder modal */}
       {folderModalOpen && (
@@ -943,16 +1003,14 @@ export default function App() {
           <form className="sheet" onClick={(e) => e.stopPropagation()} onSubmit={handleAddFolder}>
             <div className="sheet-handle" />
             <h3 className="sheet-title">Жаңы папка</h3>
-            <label className="input-label">Папканын аты</label>
             <input
               type="text"
               className="custom-input"
-              placeholder="Мисалы: Айлык соода"
+              placeholder="Папканын аты"
               value={newFolderName}
               onChange={(e) => setNewFolderName(e.target.value)}
               autoFocus
             />
-            <label className="input-label">Иконка</label>
             <div className="emoji-picker">
               {EMOJI_OPTIONS.map((em) => (
                 <button
@@ -985,11 +1043,10 @@ export default function App() {
             <h3 className="sheet-title">
               {activeFolder.icon} {activeFolder.name}
             </h3>
-            <p className="sheet-sub">Жаңы товар кошуу</p>
             <input
               type="text"
               className="custom-input"
-              placeholder="Мисалы: Сүт — 2 литр"
+              placeholder="Жаңы товар"
               value={newItemName}
               onChange={(e) => setNewItemName(e.target.value)}
               autoFocus
@@ -1006,45 +1063,31 @@ export default function App() {
         </div>
       )}
 
-      {/* Receipt attach & QR scanner modal */}
+      {/* Receipt modal */}
       {receiptModalOpen && (
         <div className="sheet-backdrop" onClick={() => !uploading && setReceiptModalOpen(false)}>
           <form className="sheet sheet-tall" onClick={(e) => e.stopPropagation()} onSubmit={handleSaveReceipt}>
             <div className="sheet-handle" />
-            <h3 className="sheet-title">Чекти тиркөө & QR Чек</h3>
-            <p className="sheet-sub">Камера менен QR скан кыл же чектин сүрөтүн сал.</p>
+            <h3 className="sheet-title">Чек</h3>
 
             {receiptError && <div className="alert-box">{receiptError}</div>}
 
             <div className="qr-actions-row">
-              <button
-                type="button"
-                className="scan-qr-btn"
-                onClick={() => setLiveScannerOpen(true)}
-              >
-                📷 QR Скан (Камера)
+              <button type="button" className="scan-qr-btn" onClick={openDirectScanner}>
+                📷 Скан
               </button>
               <button
                 type="button"
                 className="upload-mini-btn"
-                onClick={() => fileInputRef.current?.click()}
+                onClick={() => galleryInputRef.current?.click()}
               >
-                🖼️ Сүрөт тандоо
+                🖼️ Выбрать из галереи
               </button>
             </div>
 
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              capture="environment"
-              className="hidden-file"
-              onChange={handleReceiptFileChange}
-            />
-
             {receiptPreview && (
               <div className="preview-wrap">
-                <img src={receiptPreview} alt="Чек алдын ала көрүү" className="upload-preview" />
+                <img src={receiptPreview} alt="Чек" className="upload-preview" />
               </div>
             )}
 
@@ -1052,7 +1095,7 @@ export default function App() {
               <div className="qr-detected-box">
                 <img src={buildQrImageUrl(qrData)} alt="QR код" className="qr-img-small" />
                 <div className="qr-meta">
-                  <strong>QR-код табылды ✓</strong>
+                  <strong>QR ✓</strong>
                   <p className="qr-raw">{qrData}</p>
                   <div className="qr-btn-row">
                     {qrInfo.url && (
@@ -1077,11 +1120,10 @@ export default function App() {
               </div>
             )}
 
-            <label className="input-label">Дүкөндүн аты</label>
             <input
               type="text"
               className="custom-input"
-              placeholder="Мисалы: Globus / Народный"
+              placeholder="Дүкөн"
               value={storeName}
               onChange={(e) => setStoreName(e.target.value)}
             />
@@ -1092,39 +1134,35 @@ export default function App() {
                 className={`mode-chip ${!useManualTotal ? 'active' : ''}`}
                 onClick={() => setUseManualTotal(false)}
               >
-                Саптар менен эсептөө
+                Саптар
               </button>
               <button
                 type="button"
                 className={`mode-chip ${useManualTotal ? 'active' : ''}`}
                 onClick={() => setUseManualTotal(true)}
               >
-                Жалпы сумманы кол менен
+                Сумма
               </button>
             </div>
 
             {useManualTotal ? (
-              <div className="manual-total-box">
-                <label className="input-label">Жалпы сумма (сом)</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  inputMode="decimal"
-                  className="custom-input"
-                  placeholder="Мисалы: 2450.50"
-                  value={manualTotal}
-                  onChange={(e) => setManualTotal(e.target.value)}
-                />
-              </div>
+              <input
+                type="number"
+                step="0.01"
+                inputMode="decimal"
+                className="custom-input"
+                placeholder="Жалпы сумма (сом)"
+                value={manualTotal}
+                onChange={(e) => setManualTotal(e.target.value)}
+              />
             ) : (
               <>
                 <div className="rows-head">
-                  <span className="input-label">Товарлар жана баалары</span>
+                  <span className="input-label">Товарлар</span>
                   <button type="button" className="link-btn" onClick={addRow}>
-                    + Сап кошуу
+                    + Сап
                   </button>
                 </div>
-
                 <div className="rows-list">
                   {lineRows.map((row) => (
                     <div key={row.id} className="line-row">
@@ -1154,7 +1192,7 @@ export default function App() {
             )}
 
             <div className="total-bar">
-              <span>Жалпы сумма</span>
+              <span>Жалпы</span>
               <strong>{formatMoney(computedTotal)}</strong>
             </div>
 
@@ -1168,38 +1206,14 @@ export default function App() {
                 Жабуу
               </button>
               <button type="submit" className="action-btn primary" disabled={uploading}>
-                {uploading ? 'Жүктөлүүдө...' : 'Чек чыгаруу'}
+                {uploading ? 'Жүктөлүүдө...' : 'Сактоо'}
               </button>
             </div>
           </form>
         </div>
       )}
 
-      {/* Live camera QR scanner modal */}
-      {liveScannerOpen && (
-        <div className="sheet-backdrop" onClick={() => setLiveScannerOpen(false)}>
-          <div className="sheet" onClick={(e) => e.stopPropagation()}>
-            <div className="sheet-handle" />
-            <h3 className="sheet-title">QR-кодду сканерлөө</h3>
-            <p className="sheet-sub">Камераны чектеги QR-кодго багыттаңыз.</p>
-            {scannerError ? (
-              <div className="alert-box">{scannerError}</div>
-            ) : (
-              <div className="camera-box">
-                <video ref={videoRef} playsInline muted className="camera-video" />
-                <div className="camera-frame" />
-              </div>
-            )}
-            <div className="sheet-actions">
-              <button type="button" className="action-btn ghost" onClick={() => setLiveScannerOpen(false)}>
-                Жабуу
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Generated receipt view modal */}
+      {/* Receipt view modal */}
       {viewingReceipt && (
         <div className="sheet-backdrop" onClick={() => setViewingReceipt(null)}>
           <div className="sheet sheet-tall" onClick={(e) => e.stopPropagation()}>
@@ -1211,7 +1225,7 @@ export default function App() {
               </div>
 
               {viewingReceipt.imageUrl && (
-                <img src={viewingReceipt.imageUrl} alt="Түп нуска чек" className="paper-photo" />
+                <img src={viewingReceipt.imageUrl} alt="Чек" className="paper-photo" />
               )}
 
               {viewingReceipt.lines?.length > 0 && (
@@ -1232,7 +1246,7 @@ export default function App() {
 
               {viewingReceipt.qrData && (
                 <div className="paper-qr">
-                  <img src={buildQrImageUrl(viewingReceipt.qrData)} alt="Чек QR" />
+                  <img src={buildQrImageUrl(viewingReceipt.qrData)} alt="QR" />
                   <p>{viewingReceipt.qrData}</p>
                   <div className="qr-btn-row">
                     {viewingReceipt.qrUrl && (
@@ -1242,7 +1256,7 @@ export default function App() {
                         rel="noopener noreferrer"
                         className="qr-link-btn"
                       >
-                        🔗 Шилтемени ачуу
+                        🔗 Ачуу
                       </a>
                     )}
                     <button

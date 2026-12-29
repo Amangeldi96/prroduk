@@ -1,1 +1,1 @@
-# Соода тизмеси v4.1 (Mobile Bottom Nav + Desktop Sidebar + QR Чек)
+# Соода v4.2 (Clean Bottom Nav + Direct Camera Scanner + Gallery)
