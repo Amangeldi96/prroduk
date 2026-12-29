@@ -19,6 +19,15 @@ import {
   buildQrImageUrl,
   formatMoney,
 } from './receiptUtils';
+import {
+  FolderIconSvg,
+  ReceiptIconSvg,
+  ScanIconSvg,
+  StatsIconSvg,
+  PlusIconSvg,
+  SettingsIconSvg,
+  GalleryIconSvg,
+} from './Icons';
 
 const ITEMS_COL = 'shopping_items_v2';
 const FOLDERS_COL = 'shopping_folders_v2';
@@ -88,7 +97,6 @@ export default function App() {
   const [uploading, setUploading] = useState(false);
   const [receiptError, setReceiptError] = useState('');
 
-  // Direct camera scanner modal (opens immediately on Скан)
   const [liveScannerOpen, setLiveScannerOpen] = useState(false);
   const [scannerError, setScannerError] = useState('');
   const videoRef = useRef(null);
@@ -230,7 +238,6 @@ export default function App() {
     setReceiptError('');
   };
 
-  // Direct camera open on Скан button
   const openDirectScanner = () => {
     prepareReceiptDraft(activeFolder ? getFolderItems(activeFolder) : []);
     setScannerError('');
@@ -327,7 +334,7 @@ export default function App() {
     } else {
       setQrData('');
       setQrInfo({ url: '', raw: '', suggestedTotal: null, suggestedStore: '' });
-      showToast('Сүрөт жүктөлдү (QR табылган жок)');
+      showToast('Сүрөт жүктөлдү');
     }
     e.target.value = '';
   };
@@ -360,7 +367,7 @@ export default function App() {
 
   const handleDeleteFolder = async (e, folder) => {
     e.stopPropagation();
-    const ok = window.confirm(`"${folder.name}" папкасын ичиндеги товарлары менен өчүрөсүңбү?`);
+    const ok = window.confirm(`"${folder.name}" папкасын өчүрөсүңбү?`);
     if (!ok) return;
     try {
       const batch = writeBatch(db);
@@ -565,7 +572,6 @@ export default function App() {
 
   return (
     <div className="app-layout">
-      {/* Hidden Gallery Input (no capture attribute so gallery opens cleanly) */}
       <input
         ref={galleryInputRef}
         type="file"
@@ -577,9 +583,11 @@ export default function App() {
       {/* Desktop Sidebar */}
       <aside className="desktop-sidebar">
         <div className="brand-box">
-          <div className="brand-mark">🛒</div>
+          <div className="brand-mark">
+            <ScanIconSvg size={22} />
+          </div>
           <div>
-            <strong>Соода v4.2</strong>
+            <strong>Соода v4.4</strong>
             <span>QR Чек & Эсеп</span>
           </div>
         </div>
@@ -589,25 +597,25 @@ export default function App() {
             className={`side-item ${activeTab === 'folders' ? 'active' : ''}`}
             onClick={() => switchNav('folders')}
           >
-            <span>📁</span> Папкалар
+            <FolderIconSvg size={19} /> Папкалар
           </button>
           <button
             className={`side-item ${activeTab === 'receipts' ? 'active' : ''}`}
             onClick={() => switchNav('receipts')}
           >
-            <span>🧾</span> Чектер <small>{receipts.length}</small>
+            <ReceiptIconSvg size={19} /> Чектер <small>{receipts.length}</small>
           </button>
           <button
             className={`side-item ${activeTab === 'stats' ? 'active' : ''}`}
             onClick={() => switchNav('stats')}
           >
-            <span>📊</span> Эсеп
+            <StatsIconSvg size={19} /> Эсеп
           </button>
           <button
             className={`side-item ${activeTab === 'settings' ? 'active' : ''}`}
             onClick={() => switchNav('settings')}
           >
-            <span>⚙️</span> Ачкыч
+            <SettingsIconSvg size={19} /> Ачкыч
           </button>
         </nav>
 
@@ -618,17 +626,17 @@ export default function App() {
         </div>
 
         <button className="side-cta" onClick={openDirectScanner}>
-          📷 Скан
+          <ScanIconSvg size={18} /> Скан
         </button>
         <button
           className="side-cta secondary"
           onClick={() => (activeFolder ? setItemModalOpen(true) : setFolderModalOpen(true))}
         >
-          + {activeFolder ? 'Товар' : 'Папка'}
+          <PlusIconSvg size={18} /> {activeFolder ? 'Товар' : 'Папка'}
         </button>
       </aside>
 
-      {/* Main App Shell */}
+      {/* Main Shell */}
       <div className="app-shell">
         <header className="top-bar">
           {activeFolder ? (
@@ -645,7 +653,7 @@ export default function App() {
                 </button>
                 <div className="header-actions">
                   <button className="mini-action" onClick={openDirectScanner}>
-                    📷 Скан
+                    <ScanIconSvg size={15} /> Скан
                   </button>
                   <div className="pill-counter">
                     {folderDone} / {folderTotal}
@@ -732,11 +740,11 @@ export default function App() {
               {allDoneInFolder && (
                 <div className="finish-banner">
                   <div>
-                    <strong>Бүттү! 🎉</strong>
+                    <strong>Бүттү!</strong>
                     <p>QR скан кылып чек тирке.</p>
                   </div>
                   <button className="banner-btn" onClick={openDirectScanner}>
-                    📷 Скан
+                    <ScanIconSvg size={15} /> Скан
                   </button>
                 </div>
               )}
@@ -784,7 +792,9 @@ export default function App() {
                         {rec.imageUrl ? (
                           <img src={rec.imageUrl} alt="Чек" className="receipt-thumb" />
                         ) : (
-                          <div className="receipt-thumb-placeholder">🧾</div>
+                          <div className="receipt-thumb-placeholder">
+                            <ReceiptIconSvg size={22} />
+                          </div>
                         )}
                         <div className="receipt-card-info">
                           <strong>{rec.storeName || 'Дүкөн'}</strong>
@@ -843,7 +853,7 @@ export default function App() {
                       </div>
 
                       {fReceipts.length > 0 && (
-                        <div className="receipt-pill">🧾 {fReceipts.length}</div>
+                        <div className="receipt-pill">{fReceipts.length} чек</div>
                       )}
                     </div>
                   );
@@ -867,7 +877,9 @@ export default function App() {
                     {rec.imageUrl ? (
                       <img src={rec.imageUrl} alt="Чек" className="receipt-thumb" />
                     ) : (
-                      <div className="receipt-thumb-placeholder">🧾</div>
+                      <div className="receipt-thumb-placeholder">
+                        <ReceiptIconSvg size={22} />
+                      </div>
                     )}
                     <div className="receipt-card-info">
                       <strong>{rec.storeName || 'Дүкөн'}</strong>
@@ -914,46 +926,48 @@ export default function App() {
           )}
         </main>
 
-        {/* Clean iOS/Android-style Bottom Navigation */}
+        {/* Raised-Center Purple Dock (image_569e47 style) */}
         <nav className="mobile-bottom-nav">
           <button
             className={`nav-tab ${activeTab === 'folders' ? 'active' : ''}`}
             onClick={() => switchNav('folders')}
           >
-            <span className="nav-ico">📁</span>
+            <span className="nav-ico"><FolderIconSvg size={22} /></span>
             <span>Папка</span>
           </button>
           <button
             className={`nav-tab ${activeTab === 'receipts' ? 'active' : ''}`}
             onClick={() => switchNav('receipts')}
           >
-            <span className="nav-ico">🧾</span>
+            <span className="nav-ico"><ReceiptIconSvg size={22} /></span>
             <span>Чек</span>
           </button>
           <button
-            className="nav-tab scan-tab"
+            type="button"
+            className="center-fab-btn"
+            aria-label="QR Скан"
             onClick={openDirectScanner}
           >
-            <span className="scan-pill">📷 Скан</span>
+            <ScanIconSvg size={26} />
           </button>
           <button
             className={`nav-tab ${activeTab === 'stats' ? 'active' : ''}`}
             onClick={() => switchNav('stats')}
           >
-            <span className="nav-ico">📊</span>
+            <span className="nav-ico"><StatsIconSvg size={22} /></span>
             <span>Эсеп</span>
           </button>
           <button
-            className="nav-tab"
-            onClick={() => (activeFolder ? setItemModalOpen(true) : setFolderModalOpen(true))}
+            className={`nav-tab ${activeTab === 'settings' ? 'active' : ''}`}
+            onClick={() => switchNav('settings')}
           >
-            <span className="nav-ico">＋</span>
-            <span>{activeFolder ? 'Товар' : 'Кош'}</span>
+            <span className="nav-ico"><SettingsIconSvg size={22} /></span>
+            <span>Ачкыч</span>
           </button>
         </nav>
       </div>
 
-      {/* Direct Camera Scanner + Bottom "Выбрать из галереи" */}
+      {/* Direct Camera Scanner + Bottom Gallery Button */}
       {liveScannerOpen && (
         <div className="scanner-fullscreen">
           <div className="scanner-top">
@@ -991,7 +1005,7 @@ export default function App() {
               className="gallery-bottom-btn"
               onClick={() => galleryInputRef.current?.click()}
             >
-              🖼️ Выбрать из галереи
+              <GalleryIconSvg size={20} /> Выбрать из галереи
             </button>
           </div>
         </div>
@@ -1074,14 +1088,14 @@ export default function App() {
 
             <div className="qr-actions-row">
               <button type="button" className="scan-qr-btn" onClick={openDirectScanner}>
-                📷 Скан
+                <ScanIconSvg size={17} /> Скан
               </button>
               <button
                 type="button"
                 className="upload-mini-btn"
                 onClick={() => galleryInputRef.current?.click()}
               >
-                🖼️ Выбрать из галереи
+                <GalleryIconSvg size={17} /> Выбрать из галереи
               </button>
             </div>
 
@@ -1105,7 +1119,7 @@ export default function App() {
                         rel="noopener noreferrer"
                         className="qr-link-btn"
                       >
-                        🔗 Ачуу
+                        Ачуу
                       </a>
                     )}
                     <button
@@ -1256,7 +1270,7 @@ export default function App() {
                         rel="noopener noreferrer"
                         className="qr-link-btn"
                       >
-                        🔗 Ачуу
+                        Ачуу
                       </a>
                     )}
                     <button

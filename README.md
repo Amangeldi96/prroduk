@@ -1,1 +1,1 @@
-# Соода v4.2 (Clean Bottom Nav + Direct Camera Scanner + Gallery)
+# Соода v4.4 (Raised Purple Dock + SVG Icons + Direct Camera Scanner)
